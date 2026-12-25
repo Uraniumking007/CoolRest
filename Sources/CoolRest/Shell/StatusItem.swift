@@ -40,7 +40,11 @@ enum StatusItemOpener {
 enum StatusItemMenu {
     private static var eventMonitor: Any?
 
-    static func install(monitor: ThermalMonitor, openSettings: @escaping @MainActor () -> Void) {
+    static func install(
+        monitor: ThermalMonitor,
+        keepAwake: KeepAwakeManager,
+        openSettings: @escaping @MainActor () -> Void
+    ) {
         guard eventMonitor == nil else { return }
         eventMonitor = NSEvent.addLocalMonitorForEvents(matching: [.rightMouseDown, .leftMouseDown]) { event in
             let secondary = event.type == .rightMouseDown || event.modifierFlags.contains(.control)
@@ -48,14 +52,19 @@ enum StatusItemMenu {
             let contentView = event.window?.contentView
             let handled = MainActor.assumeIsolated { () -> Bool in
                 guard let button = StatusItemOpener.findButton(in: contentView) else { return false }
-                show(from: button, monitor: monitor, openSettings: openSettings)
+                show(from: button, monitor: monitor, keepAwake: keepAwake, openSettings: openSettings)
                 return true
             }
             return handled ? nil : event
         }
     }
 
-    private static func show(from button: NSStatusBarButton, monitor: ThermalMonitor, openSettings: @escaping @MainActor () -> Void) {
+    private static func show(
+        from button: NSStatusBarButton,
+        monitor: ThermalMonitor,
+        keepAwake: KeepAwakeManager,
+        openSettings: @escaping @MainActor () -> Void
+    ) {
         let menu = NSMenu()
         menu.autoenablesItems = false
 
@@ -69,6 +78,7 @@ enum StatusItemMenu {
         menu.addItem(.separator())
 
         menu.addItem(ActionItem("Open CoolRest") { StatusItemOpener.open() })
+        menu.addItem(keepAwakeMenu(keepAwake))
 
         if let until = monitor.snoozedUntil, until > Date() {
             menu.addItem(ActionItem("Resume Alerts (snoozed until \(until.formatted(date: .omitted, time: .shortened)))") {
@@ -106,6 +116,57 @@ enum StatusItemMenu {
         button.highlight(true)
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.maxY + 5), in: button)
         button.highlight(false)
+    }
+
+    private static func keepAwakeMenu(_ keepAwake: KeepAwakeManager) -> NSMenuItem {
+        let root = NSMenuItem(title: "Keep Awake", action: nil, keyEquivalent: "")
+        let menu = NSMenu()
+        if keepAwake.origin == .automatic {
+            let plugged = NSMenuItem(title: "On while plugged in", action: nil, keyEquivalent: "")
+            plugged.state = .on
+            plugged.isEnabled = false
+            menu.addItem(plugged)
+        }
+        let choices: [(String, KeepAwakeSpan)] = [
+            ("Indefinitely", .indefinite),
+            ("30 Minutes", .minutes(30)),
+            ("1 Hour", .minutes(60)),
+            ("2 Hours", .minutes(120)),
+        ]
+        for (title, span) in choices {
+            let item = ActionItem(title) { keepAwake.start(span) }
+            if keepAwake.origin != .automatic, keepAwake.preferredSpan == span {
+                item.state = .on
+            }
+            menu.addItem(item)
+        }
+        menu.addItem(ActionItem("Custom…") { askCustomDuration(keepAwake) })
+        if keepAwake.isEngaged {
+            menu.addItem(.separator())
+            menu.addItem(ActionItem("Turn Off") { keepAwake.stop() })
+        }
+        root.submenu = menu
+        return root
+    }
+
+    private static func askCustomDuration(_ keepAwake: KeepAwakeManager) {
+        let alert = NSAlert()
+        alert.messageText = "Keep awake for…"
+        alert.informativeText = "Minutes, from 1 to 1440."
+        alert.addButton(withTitle: "Start")
+        alert.addButton(withTitle: "Cancel")
+        let field = NSTextField(string: "30")
+        field.frame = NSRect(x: 0, y: 0, width: 220, height: 24)
+        let formatter = NumberFormatter()
+        formatter.allowsFloats = false
+        formatter.minimum = 1
+        formatter.maximum = 1440
+        field.formatter = formatter
+        alert.accessoryView = field
+        NSApp.activate(ignoringOtherApps: true)
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        guard let minutes = Int(field.stringValue), (1...1440).contains(minutes) else { return }
+        keepAwake.start(.minutes(minutes))
     }
 }
 

@@ -37,8 +37,9 @@ enum SnapshotRenderer {
         try? FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
 
         let pages: [(String, PopoverRoute)] = [("overview", .overview), ("detail", .thermalDetail), ("docker", .dockerStacks)]
+        let keepAwake = KeepAwakeManager.preview()
         for (name, route) in pages {
-            let view = page(route, monitor: monitor)
+            let view = page(route, monitor: monitor, keepAwake: keepAwake)
                 .frame(width: Theme.popoverWidth)
                 .background(Theme.popoverBackground)
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -73,9 +74,9 @@ enum SnapshotRenderer {
         exit(0)
     }
 
-    @ViewBuilder private static func page(_ route: PopoverRoute, monitor: ThermalMonitor) -> some View {
+    @ViewBuilder private static func page(_ route: PopoverRoute, monitor: ThermalMonitor, keepAwake: KeepAwakeManager) -> some View {
         switch route {
-        case .overview: OverviewView(monitor: monitor, openThermalDetail: {}, openDockerStacks: {}, openSettings: {})
+        case .overview: OverviewView(monitor: monitor, keepAwake: keepAwake, openThermalDetail: {}, openDockerStacks: {}, openSettings: {})
         case .thermalDetail: ThermalDetailView(monitor: monitor, back: {})
         case .dockerStacks: DockerStacksView(monitor: monitor, back: {})
         }

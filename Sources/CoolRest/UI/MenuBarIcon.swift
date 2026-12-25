@@ -108,7 +108,8 @@ enum MenuBarIcon {
         isFastCharging: Bool,
         level: ThermalLevel,
         style: Preferences.MenuBarStyle,
-        useFahrenheit: Bool
+        useFahrenheit: Bool,
+        showsKeepAwake: Bool = false
     ) -> NSImage {
         let glyph = DotGlyph.status(level: level, isCharging: isCharging, isFastCharging: isFastCharging)
         let text: String? = {
@@ -122,15 +123,16 @@ enum MenuBarIcon {
                 return "\(t) \(isCharging ? "+" : "")\(watts)W"
             }
         }()
-        return image(glyph: glyph, text: text)
+        return image(glyph: glyph, text: text, showsKeepAwake: showsKeepAwake)
     }
 
-    static func image(glyph: DotGlyph, text: String?) -> NSImage {
+    static func image(glyph: DotGlyph, text: String?, showsKeepAwake: Bool = false) -> NSImage {
         let height: CGFloat = 18
         let gridSize: CGFloat = 16
         let font = FontLoader.nsFont("GeistMono-Medium", size: 13)
         let textWidth = text.map { ceil(($0 as NSString).size(withAttributes: [.font: font]).width) } ?? 0
-        let width = gridSize + (text == nil ? 0 : 5 + textWidth)
+        var width = gridSize + (text == nil ? 0 : 5 + textWidth)
+        if showsKeepAwake { width += 18 }
         let isSignal = glyph.isSignal
 
         let image = NSImage(size: NSSize(width: width, height: height), flipped: true) { _ in
@@ -170,9 +172,34 @@ enum MenuBarIcon {
                 let size = (text as NSString).size(withAttributes: attributes)
                 (text as NSString).draw(at: CGPoint(x: gridSize + 5, y: (height - size.height) / 2), withAttributes: attributes)
             }
+            if showsKeepAwake {
+                let cupColor: NSColor = isSignal ? .labelColor : .black
+                MenuBarIcon.drawCup(x: width - 15, y: (height - 12) / 2, color: cupColor)
+            }
             return true
         }
         image.isTemplate = !isSignal
         return image
+    }
+
+    /// Tiny cup drawn in the image's flipped coordinates (y grows downward).
+    private static func drawCup(x: CGFloat, y: CGFloat, color: NSColor) {
+        color.setStroke()
+        let path = NSBezierPath()
+        path.lineWidth = 1.15
+        path.lineCapStyle = .round
+        path.lineJoinStyle = .round
+        path.move(to: CGPoint(x: x + 1.5, y: y + 2.5))
+        path.line(to: CGPoint(x: x + 2.6, y: y + 7.4))
+        path.line(to: CGPoint(x: x + 8.2, y: y + 7.4))
+        path.line(to: CGPoint(x: x + 9.3, y: y + 2.5))
+        path.close()
+        path.move(to: CGPoint(x: x + 0.6, y: y + 9.2))
+        path.line(to: CGPoint(x: x + 11.2, y: y + 9.2))
+        path.move(to: CGPoint(x: x + 9.3, y: y + 4.2))
+        path.curve(to: CGPoint(x: x + 9.3, y: y + 6.6),
+                   controlPoint1: CGPoint(x: x + 12.2, y: y + 4.2),
+                   controlPoint2: CGPoint(x: x + 12.2, y: y + 6.6))
+        path.stroke()
     }
 }

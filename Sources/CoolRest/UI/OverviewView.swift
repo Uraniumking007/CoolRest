@@ -2,6 +2,7 @@ import SwiftUI
 
 struct OverviewView: View {
     let monitor: ThermalMonitor
+    let keepAwake: KeepAwakeManager
     let openThermalDetail: () -> Void
     let openDockerStacks: () -> Void
     let openSettings: () -> Void
@@ -10,6 +11,8 @@ struct OverviewView: View {
     @AppStorage(Preferences.warmThresholdC) private var warmThresholdC = 38.0
     @State private var barFocus: PowerBarFocus?
     @State private var hoveredRow: String?
+    @State private var customMinutes = 30
+    @State private var showCustomDuration = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var battery: BatteryTelemetry { monitor.battery }
@@ -32,6 +35,7 @@ struct OverviewView: View {
             SectionDivider()
 
             VStack(spacing: 0) {
+                keepAwakeRow
                 thermalsRow
                 dockerRow
                 memoryRow
@@ -47,6 +51,13 @@ struct OverviewView: View {
             footer
         }
         .animation(Motion.resolve(Motion.page, reduceMotion: reduceMotion), value: showsDiagnosis)
+        .alert("Keep awake for…", isPresented: $showCustomDuration) {
+            TextField("Minutes", value: $customMinutes, format: .number)
+            Button("Start") { keepAwake.start(.minutes(KeepAwakeSpan.clamp(customMinutes))) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Minutes, from 1 to 1440.")
+        }
     }
 
     // MARK: - Summary
@@ -176,6 +187,96 @@ struct OverviewView: View {
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(accent.opacity(0.18), lineWidth: 0.5))
         .padding(.horizontal, 10)
         .padding(.bottom, 12)
+    }
+
+    // MARK: - Keep Awake
+
+    private var keepAwakeRow: some View {
+        Group {
+            if keepAwake.deadline != nil {
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    keepAwakeControls(detail: keepAwake.detail(now: context.date))
+                }
+            } else {
+                keepAwakeControls(detail: keepAwake.detail())
+            }
+        }
+    }
+
+    private func keepAwakeControls(detail: String) -> some View {
+        let paused = keepAwake.pause != nil
+        let failed = keepAwake.failureMessage != nil
+        return HStack(spacing: 12) {
+            Image(systemName: "cup.and.saucer.fill")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(keepAwake.isEngaged ? Theme.text1 : Theme.text3)
+                .frame(width: 16)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Keep Awake").font(Theme.bodyMedium).foregroundStyle(Theme.text1)
+                Text(detail)
+                    .font(Theme.caption)
+                    .foregroundStyle(paused || failed ? Theme.amber : Theme.text2)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 6)
+            durationMenu
+            Toggle("Keep Awake", isOn: Binding(
+                get: { keepAwake.isEngaged },
+                set: { engaged in
+                    if engaged { keepAwake.start(keepAwake.preferredSpan) } else { keepAwake.stop() }
+                }
+            ))
+            .labelsHidden()
+            .toggleStyle(.switch)
+            .controlSize(.small)
+        }
+        .padding(.horizontal, 10)
+        .frame(height: 48)
+        .accessibilityElement(children: .contain)
+    }
+
+    private var durationMenu: some View {
+        Menu {
+            if keepAwake.origin == .automatic {
+                Button {} label: {
+                    Label("On while plugged in", systemImage: "checkmark")
+                }
+                .disabled(true)
+            }
+            ForEach(KeepAwakeSpan.presets, id: \.storageValue) { span in
+                Button {
+                    choose(span: span)
+                } label: {
+                    if spanIsChecked(span) {
+                        Label(span.menuTitle, systemImage: "checkmark")
+                    } else {
+                        Text(span.menuTitle)
+                    }
+                }
+            }
+            Button("Custom…") { showCustomDuration = true }
+        } label: {
+            Image(systemName: "chevron.up.chevron.down")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(Theme.text3)
+                .frame(width: 16, height: 16)
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Duration")
+    }
+
+    private func choose(span: KeepAwakeSpan) {
+        if keepAwake.isEngaged {
+            keepAwake.start(span)
+        } else {
+            keepAwake.selectPreferred(span)
+        }
+    }
+
+    private func spanIsChecked(_ span: KeepAwakeSpan) -> Bool {
+        keepAwake.origin != .automatic && keepAwake.preferredSpan == span
     }
 
     // MARK: - Rows

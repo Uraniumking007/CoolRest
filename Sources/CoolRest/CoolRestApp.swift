@@ -7,6 +7,8 @@ struct CoolRestApp: App {
     /// Held as a plain reference: each view observes only what it reads, so sensor
     /// ticks never rebuild the App's scenes or the menu bar label.
     private let monitor: ThermalMonitor
+    private let keepAwake: KeepAwakeManager
+    private let keepAwakeLink = KeepAwakeTelemetryLink()
 
     init() {
         FontLoader.registerBundledFonts()
@@ -15,16 +17,20 @@ struct CoolRestApp: App {
         let monitor = ThermalMonitor()
         self.monitor = monitor
         SnapshotRenderer.runIfRequested(monitor: monitor)
+        let keepAwake = KeepAwakeManager()
+        self.keepAwake = keepAwake
+        AppDelegate.keepAwake = keepAwake
         AlertCenter.shared.setup()
         HotKey.shared.setEnabled(UserDefaults.standard.bool(forKey: Preferences.hotkey))
         monitor.start()
+        keepAwakeLink.connect(monitor: monitor, manager: keepAwake)
     }
 
     var body: some Scene {
         MenuBarExtra {
-            PopoverRoot(monitor: monitor)
+            PopoverRoot(monitor: monitor, keepAwake: keepAwake)
         } label: {
-            MenuBarLabel(monitor: monitor, menuBar: monitor.menuBar)
+            MenuBarLabel(monitor: monitor, menuBar: monitor.menuBar, keepAwake: keepAwake)
         }
         .menuBarExtraStyle(.window)
 
@@ -38,6 +44,11 @@ struct CoolRestApp: App {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     static var openSettings: (@MainActor () -> Void)?
+    static var keepAwake: KeepAwakeManager?
+
+    func applicationWillTerminate(_ notification: Notification) {
+        Self.keepAwake?.shutdown()
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         AlertCenter.shared.onOpenRequested = {
@@ -62,12 +73,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 struct MenuBarLabel: View {
     let monitor: ThermalMonitor
     let menuBar: MenuBarState
+    let keepAwake: KeepAwakeManager
     @AppStorage(Preferences.menuBarStyle) private var styleRaw = Preferences.MenuBarStyle.dotAndTemp.rawValue
     @AppStorage(Preferences.useFahrenheit) private var useFahrenheit = false
+    @AppStorage(Preferences.keepAwakeShowMenuBarIndicator) private var showKeepAwake = true
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         let style = Preferences.MenuBarStyle(rawValue: styleRaw) ?? .dotAndTemp
+        let cup = showKeepAwake && keepAwake.isHolding
+        let reading = Format.temperatureRounded(Double(menuBar.roundedTempC), fahrenheit: useFahrenheit)
         Image(nsImage: MenuBarIcon.image(
             tempC: menuBar.roundedTempC,
             watts: menuBar.roundedWatts,
@@ -75,16 +90,17 @@ struct MenuBarLabel: View {
             isFastCharging: menuBar.isFastCharging,
             level: menuBar.level,
             style: style,
-            useFahrenheit: useFahrenheit
+            useFahrenheit: useFahrenheit,
+            showsKeepAwake: cup
         ))
-        .accessibilityLabel("CoolRest, \(Format.temperatureRounded(Double(menuBar.roundedTempC), fahrenheit: useFahrenheit)), \(menuBar.level.label)")
+        .accessibilityLabel("CoolRest, \(reading), \(menuBar.level.label)\(cup ? ", keep awake on" : "")")
         .task {
             let openSettings: @MainActor () -> Void = {
                 NSApp.activate(ignoringOtherApps: true)
                 openWindow(id: "settings")
             }
             AppDelegate.openSettings = openSettings
-            StatusItemMenu.install(monitor: monitor, openSettings: openSettings)
+            StatusItemMenu.install(monitor: monitor, keepAwake: keepAwake, openSettings: openSettings)
         }
     }
 }

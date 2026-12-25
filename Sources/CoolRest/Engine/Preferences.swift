@@ -12,6 +12,16 @@ enum Preferences {
     static let menuBarStyle = "menuBarStyle"
     static let useFahrenheit = "useFahrenheit"
     static let hotkey = "globalHotkey"
+    static let keepAwakeRestoreIndefinite = "keepAwakeRestoreIndefinite"
+    static let keepAwakeOnlyWhilePluggedIn = "keepAwakeOnlyWhilePluggedIn"
+    static let keepAwakeLowBatteryEnabled = "keepAwakeLowBatteryEnabled"
+    static let keepAwakeLowBatteryPercent = "keepAwakeLowBatteryPercent"
+    static let keepAwakeThermalProtection = "keepAwakeThermalProtection"
+    static let keepAwakeAutoWhenPluggedIn = "keepAwakeAutoWhenPluggedIn"
+    static let keepAwakeShowMenuBarIndicator = "keepAwakeShowMenuBarIndicator"
+    static let keepAwakePreferredSpan = "keepAwakePreferredSpan"
+    static let keepAwakePersistedManualIndefinite = "keepAwakePersistedManualIndefinite"
+    static let keepAwakeAutoSuppressed = "keepAwakeAutoSuppressed"
 
     enum MenuBarStyle: String, CaseIterable, Identifiable, Sendable {
         case dotAndTemp = "dotAndTemp"
@@ -40,7 +50,17 @@ enum Preferences {
             scanIntervalSeconds: 4,
             menuBarStyle: MenuBarStyle.dotAndTemp.rawValue,
             useFahrenheit: false,
-            hotkey: true
+            hotkey: true,
+            keepAwakeRestoreIndefinite: true,
+            keepAwakeOnlyWhilePluggedIn: false,
+            keepAwakeLowBatteryEnabled: false,
+            keepAwakeLowBatteryPercent: 20,
+            keepAwakeThermalProtection: false,
+            keepAwakeAutoWhenPluggedIn: false,
+            keepAwakeShowMenuBarIndicator: true,
+            keepAwakePreferredSpan: KeepAwakeSpan.indefinite.storageValue,
+            keepAwakePersistedManualIndefinite: false,
+            keepAwakeAutoSuppressed: false
         ])
     }
 

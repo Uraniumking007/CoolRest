@@ -9,6 +9,7 @@ enum PopoverRoute: Equatable {
 
 struct PopoverRoot: View {
     let monitor: ThermalMonitor
+    let keepAwake: KeepAwakeManager
     @State var route: PopoverRoute = .overview
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var contentHeight: CGFloat = 0
@@ -20,6 +21,7 @@ struct PopoverRoot: View {
             case .overview:
                 OverviewView(
                     monitor: monitor,
+                    keepAwake: keepAwake,
                     openThermalDetail: { navigate(to: .thermalDetail) },
                     openDockerStacks: { navigate(to: .dockerStacks) },
                     openSettings: openSettings

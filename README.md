@@ -62,14 +62,25 @@ CoolRest watches that exact battery sensor alongside your system draw, Docker co
 - **Active load & safe quit** — Inspect top CPU/RAM processes with native app icons and hover to quit user apps (system processes are always protected).
 - **Smart macOS notifications** — Sustained-threshold alerts (no spam on brief spikes), configurable cooldown, 30-minute snooze, and optional cool-down confirmation.
 - **Native macOS polish** — Pure Swift 6 + SwiftUI, Light & Dark mode, tuned for macOS Liquid Glass, global shortcut, right-click menu bar controls, and Launch at Login.
+- **Keep Awake** — Optional hold on user-idle display sleep. Indefinite or timed (30m, 1h, 2h, or a custom length), from the overview or the menu bar's right-click menu. A closed lid, Lock Screen, and Sleep in the Apple menu still win.
+
+## Keep Awake
+
+Off until you turn it on. The menu bar cup shows only while the display is being kept awake. It stays hidden while a session is paused or the hold did not take, and it can be hidden in Settings → Menu bar. Temperature text and colors stay.
+
+- **Indefinite** sessions can return after quit and relaunch. That restore is on by default. Timed sessions end on quit, and they still end on time if the Mac was asleep.
+- **Start when plugged in** begins a session when power connects and ends it on unplug. Stopping that session waits until the next plug-in. A manual session keeps running on battery unless **Only while plugged in** is on.
+- **Low battery** (off by default, 20%) and **palm-rest heat** (the existing Hot threshold) pause and resume. Low battery applies only while on battery power.
+
+CoolRest holds a single `PreventUserIdleDisplaySleep` assertion, and only while the session is actually keeping the display awake. Pause, stop, and quit release it.
 
 ## Privacy & Architecture
 
-CoolRest is intentionally **read-only and zero-privilege**:
+CoolRest is intentionally **zero-privilege**:
 
 - **100% offline** — Zero network calls, zero analytics, no account.
 - **No root helper & no SMC writes** — Never asks for your admin password, never installs a privileged daemon, and never requires Accessibility or Screen Recording permissions.
-- **Direct system APIs** — Reads battery & power telemetry via `IOKit` (`AppleSmartBattery` / `AppleSmartBatteryPack` / `IOAccelerator`), memory & swap via `sysctl` / `host_statistics64`, and processes via `libproc` (`proc_pid_rusage`). Zero shell polling for telemetry.
+- **Direct system APIs** — Reads battery & power telemetry via `IOKit` (`AppleSmartBattery` / `AppleSmartBatteryPack` / `IOAccelerator`), memory & swap via `sysctl` / `host_statistics64`, and processes via `libproc` (`proc_pid_rusage`). Zero shell polling for telemetry. Keep Awake is the one write: a user-idle display-sleep assertion, released when the session stops, pauses, or the app quits.
 - **Tiny footprint** — ~1.2 MB native Apple Silicon binary running at ~0% CPU.
 
 > **Looking for hardware 80% charge limiting?** CoolRest pairs cleanly with macOS's built-in **Charge Limit** (*System Settings → Battery* on macOS 26.4+) or open-source SMC limiters like [actuallymentor/battery](https://github.com/actuallymentor/battery), without conflicting with system power daemons.

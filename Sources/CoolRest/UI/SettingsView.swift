@@ -2,6 +2,7 @@ import SwiftUI
 
 enum SettingsPane: String, CaseIterable, Identifiable {
     case general = "General"
+    case keepAwake = "Keep awake"
     case menuBar = "Menu bar"
     case alerts = "Alerts"
     case about = "About"
@@ -11,6 +12,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     var glyph: DotGlyph {
         switch self {
         case .general: return .colon
+        case .keepAwake: return DotGlyph(rows: ["#...#", "##.##", ".###.", "..#..", ".###."])
         case .menuBar: return DotGlyph(rows: ["#####", ".....", "..#..", ".....", "..#.."])
         case .alerts: return .bell
         case .about: return .question
@@ -41,6 +43,7 @@ struct SettingsView: View {
             Group {
                 switch pane ?? .general {
                 case .general: GeneralPane(monitor: monitor)
+                case .keepAwake: KeepAwakePane()
                 case .menuBar: MenuBarPane(monitor: monitor)
                 case .alerts: AlertsPane(monitor: monitor)
                 case .about: AboutPane(monitor: monitor)
@@ -116,12 +119,65 @@ private struct GeneralPane: View {
     }
 }
 
+// MARK: - Keep awake
+
+private struct KeepAwakePane: View {
+    @AppStorage(Preferences.keepAwakeRestoreIndefinite) private var restoreIndefinite = true
+    @AppStorage(Preferences.keepAwakeOnlyWhilePluggedIn) private var onlyWhilePluggedIn = false
+    @AppStorage(Preferences.keepAwakeAutoWhenPluggedIn) private var autoWhenPluggedIn = false
+    @AppStorage(Preferences.keepAwakeThermalProtection) private var thermalProtection = false
+    @AppStorage(Preferences.keepAwakeLowBatteryEnabled) private var lowBatteryEnabled = false
+    @AppStorage(Preferences.keepAwakeLowBatteryPercent) private var lowBatteryPercent = 20
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle(isOn: $restoreIndefinite) {
+                    SettingLabel("Restore indefinite sessions", caption: "Timed sessions end when CoolRest quits")
+                }
+                Toggle(isOn: $onlyWhilePluggedIn) {
+                    SettingLabel("Only while plugged in", caption: "A manual session pauses on battery and resumes when you plug in")
+                }
+                Toggle(isOn: $autoWhenPluggedIn) {
+                    SettingLabel("Start when plugged in", caption: "Ends on unplug. Turning it off waits until the next plug-in")
+                }
+            }
+            Section {
+                Toggle(isOn: $thermalProtection) {
+                    SettingLabel("Pause when the palm rest is hot", caption: "Uses the Hot threshold in Alerts, then resumes once it cools")
+                }
+                Toggle(isOn: $lowBatteryEnabled) {
+                    SettingLabel("Pause on low battery", caption: "Battery power only. A desktop with no battery is ignored")
+                }
+                LabeledContent("Below") {
+                    HStack(spacing: 10) {
+                        Slider(value: lowBatteryBinding, in: 5...50, step: 1)
+                            .frame(width: 180)
+                        Text("\(lowBatteryPercent)%")
+                            .font(Theme.mono)
+                            .frame(width: 44, alignment: .trailing)
+                    }
+                }
+                .disabled(!lowBatteryEnabled)
+            }
+        }
+    }
+
+    private var lowBatteryBinding: Binding<Double> {
+        Binding(
+            get: { Double(lowBatteryPercent) },
+            set: { lowBatteryPercent = Int($0.rounded()) }
+        )
+    }
+}
+
 // MARK: - Menu bar
 
 private struct MenuBarPane: View {
     let monitor: ThermalMonitor
     @AppStorage(Preferences.menuBarStyle) private var menuBarStyle = Preferences.MenuBarStyle.dotAndTemp.rawValue
     @AppStorage(Preferences.useFahrenheit) private var useFahrenheit = false
+    @AppStorage(Preferences.keepAwakeShowMenuBarIndicator) private var showKeepAwake = true
 
     private var style: Preferences.MenuBarStyle { .init(rawValue: menuBarStyle) ?? .dotAndTemp }
 
@@ -134,6 +190,9 @@ private struct MenuBarPane: View {
                     }
                 }
                 .pickerStyle(.segmented)
+                Toggle(isOn: $showKeepAwake) {
+                    SettingLabel("Coffee cup while the display stays awake", caption: "Hidden while paused or if the hold did not take. On by default")
+                }
             } footer: {
                 Text("The grid rests as a colon, turns into a bolt while charging, and fills amber or red when the palm rest warms up.")
                     .font(Theme.caption)
